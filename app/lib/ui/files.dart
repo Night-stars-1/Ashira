@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:re_editor/re_editor.dart';
@@ -33,12 +35,17 @@ class _FilesPanelState extends State<FilesPanel> {
   final Set<String> _open = {};
   final Set<String> _loading = {};
   bool _refreshing = false;
-  /// Desktop context menu: [_menuDir] is the folder its 「新建」 items create in;
-  /// [_hitDir] is the one the right click landed on, before the menu opens.
+  /// Desktop context menu: [_menuDir] is the folder its 「新建」 items create in and
+  /// [_menuPath] the entry it was opened on (null: blank space, meaning the root);
+  /// [_hitDir] and [_hitPath] are what the right click landed on, before the menu opens.
   final _menu = MenuController();
   final _menuFocus = FocusNode(skipTraversal: true);
   String _menuDir = '';
-  String? _hitDir;
+  String? _menuPath;
+  String? _hitDir, _hitPath;
+  /// The workspace is on this machine (the server runs beside the App), so the system
+  /// file manager can show its entries.
+  late final bool _local = isDesktop && Directory(widget.cwd).existsSync();
   final Map<String, String> _failed = {};
 
   @override
@@ -116,11 +123,35 @@ class _FilesPanelState extends State<FilesPanel> {
   void _pointerUp(PointerUpEvent event) {
     final down = _rightDown;
     _rightDown = null;
-    final dir = _hitDir;
-    _hitDir = null;
+    final dir = _hitDir, path = _hitPath;
+    _hitDir = _hitPath = null;
     if (down == null || (event.localPosition - down).distance > kTouchSlop) return;
     _menuDir = dir ?? _root;
+    _menuPath = path;
     _menu.open(position: event.localPosition);
+  }
+
+  static String get _fileManager => Platform.isWindows ? '文件资源管理器' : Platform.isMacOS ? '访达' : '文件管理器';
+
+  /// Shows [path] selected in its folder (Windows, macOS; Linux opens the folder holding
+  /// it), or opens the shown root when the right click hit no entry.
+  Future<void> _reveal(String? path) async {
+    final sep = Platform.pathSeparator;
+    final relative = path ?? _root;
+    final base = widget.cwd.replaceFirst(RegExp(r'[\\/]+$'), '');
+    final full = relative.isEmpty ? base : '$base$sep${relative.replaceAll('/', sep)}';
+    try {
+      if (Platform.isWindows) {
+        // Two arguments: Dart quotes a path with spaces, and explorer rejects a quoted `/select,<path>`.
+        await Process.start('explorer.exe', [if (path != null) '/select,', full]);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', [if (path != null) '-R', full]);
+      } else {
+        await Process.start('xdg-open', [path != null && !Directory(full).existsSync() ? File(full).parent.path : full]);
+      }
+    } catch (error) {
+      if (mounted) setState(() => _failed[_root] = errorText(error, '无法打开$_fileManager'));
+    }
   }
 
   /// Reloads the shown folder and every expanded one in place; a collapsed folder
@@ -167,7 +198,10 @@ class _FilesPanelState extends State<FilesPanel> {
           ? Listener(
               key: ValueKey(child),
               onPointerDown: (event) {
-                if (event.buttons & kSecondaryMouseButton != 0) _hitDir = entry.dir ? child : path;
+                if (event.buttons & kSecondaryMouseButton != 0) {
+                  _hitDir = entry.dir ? child : path;
+                  _hitPath = child;
+                }
               },
               child: row,
             )
@@ -252,6 +286,10 @@ class _FilesPanelState extends State<FilesPanel> {
                     menuChildren: [
                       MenuItemButton(leadingIcon: const Icon(Icons.note_add_outlined, size: 16), onPressed: () => _create(directory: false, parent: _menuDir), child: const Text('新建文件', style: TextStyle(fontSize: 13))),
                       MenuItemButton(leadingIcon: const Icon(Icons.create_new_folder_outlined, size: 16), onPressed: () => _create(directory: true, parent: _menuDir), child: const Text('新建文件夹', style: TextStyle(fontSize: 13))),
+                      if (_local) ...[
+                        const Divider(height: 1),
+                        MenuItemButton(leadingIcon: const Icon(Icons.folder_open_outlined, size: 16), onPressed: () => _reveal(_menuPath), child: Text('在$_fileManager中显示', style: const TextStyle(fontSize: 13))),
+                      ],
                     ],
                     child: Focus(focusNode: _menuFocus, child: const SizedBox.shrink()),
                   ),
@@ -512,63 +550,71 @@ class _FileEditorState extends State<FileEditor> {
         if (popped) return;
         if (await _confirmDiscard() && context.mounted) Navigator.of(context).pop();
       },
-      child: Material(
-        color: Theme.of(context).dialogTheme.backgroundColor,
-        child: SafeArea(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
-              child: Row(children: [
-                Expanded(child: Text(_path, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-                // Phones have no tree beside the editor; this closes it and opens the files drawer, like the web.
-                if (!wide) IconButton(tooltip: '文件列表', icon: const Icon(Icons.account_tree_outlined), onPressed: () => _close(showFiles: true)),
-                IconButton(tooltip: '关闭', icon: const Icon(Icons.close), onPressed: () => _close()),
-              ]),
-            ),
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: scheme.border))),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // The tree sits beside the text on wide windows; phones get the whole width for editing.
-                  if (wide)
-                    Container(
-                      width: 288,
-                      decoration: BoxDecoration(color: scheme.sidebar, border: Border(right: BorderSide(color: scheme.border))),
-                      child: FilesPanel(client: widget.client, sessionId: widget.sessionId, cwd: widget.cwd, active: _path, onOpen: _open),
-                    ),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      if (notice.isNotEmpty)
-                        Semantics(
-                          liveRegion: true,
-                          child: Padding(padding: const EdgeInsets.all(12), child: Text(notice, style: statusStyle)),
+      // Esc closes like the × button, so unsaved edits ask first. The dialog itself ignores
+      // Esc (barrierDismissible is off); autofocus keeps focus inside, where Esc lands here.
+      child: Actions(
+        actions: {DismissIntent: CallbackAction<DismissIntent>(onInvoke: (_) => _close())},
+        child: Focus(
+          autofocus: true,
+          child: Material(
+            color: Theme.of(context).dialogTheme.backgroundColor,
+            child: SafeArea(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+                  child: Row(children: [
+                    Expanded(child: Text(_path, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                    // Phones have no tree beside the editor; this closes it and opens the files drawer, like the web.
+                    if (!wide) IconButton(tooltip: '文件列表', icon: const Icon(Icons.account_tree_outlined), onPressed: () => _close(showFiles: true)),
+                    IconButton(tooltip: '关闭', icon: const Icon(Icons.close), onPressed: () => _close()),
+                  ]),
+                ),
+                Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: scheme.border))),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      // The tree sits beside the text on wide windows; phones get the whole width for editing.
+                      if (wide)
+                        Container(
+                          width: 288,
+                          decoration: BoxDecoration(color: scheme.sidebar, border: Border(right: BorderSide(color: scheme.border))),
+                          child: FilesPanel(client: widget.client, sessionId: widget.sessionId, cwd: widget.cwd, active: _path, onOpen: _open),
                         ),
-                      Expanded(child: _editorView(context)),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (notice.isNotEmpty)
+                            Semantics(
+                              liveRegion: true,
+                              child: Padding(padding: const EdgeInsets.all(12), child: Text(notice, style: statusStyle)),
+                            ),
+                          Expanded(child: _editorView(context)),
+                        ]),
+                      ),
                     ]),
                   ),
-                ]),
-              ),
+                ),
+                if (_kind == 'large')
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(children: [
+                      Expanded(child: Text(_loading ? '正在加载…' : '只读预览 · 第 ${_previousOffsets.length + 1} 段', style: statusStyle)),
+                      OutlinedButton(onPressed: _loading || _previousOffsets.isEmpty ? null : () => _movePage(false), child: const Text('上一段')),
+                      const SizedBox(width: 8),
+                      OutlinedButton(onPressed: _loading || _nextOffset == null ? null : () => _movePage(true), child: const Text('下一段')),
+                    ]),
+                  ),
+                if (_kind == 'text')
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(children: [
+                      if (_dirty) Text('未保存', style: statusStyle),
+                      const Spacer(),
+                      FilledButton(onPressed: _dirty && !_writing ? _save : null, child: Text(_writing ? '保存中…' : '保存')),
+                    ]),
+                  ),
+              ]),
             ),
-            if (_kind == 'large')
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  Expanded(child: Text(_loading ? '正在加载…' : '只读预览 · 第 ${_previousOffsets.length + 1} 段', style: statusStyle)),
-                  OutlinedButton(onPressed: _loading || _previousOffsets.isEmpty ? null : () => _movePage(false), child: const Text('上一段')),
-                  const SizedBox(width: 8),
-                  OutlinedButton(onPressed: _loading || _nextOffset == null ? null : () => _movePage(true), child: const Text('下一段')),
-                ]),
-              ),
-            if (_kind == 'text')
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(children: [
-                  if (_dirty) Text('未保存', style: statusStyle),
-                  const Spacer(),
-                  FilledButton(onPressed: _dirty && !_writing ? _save : null, child: Text(_writing ? '保存中…' : '保存')),
-                ]),
-              ),
-          ]),
+          ),
         ),
       ),
     );

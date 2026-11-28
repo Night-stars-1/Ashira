@@ -166,11 +166,15 @@ class AppUpdate extends ChangeNotifier {
     await script.writeAsString([
       '@echo off',
       ':wait',
-      'tasklist /FI "PID eq $pid" | find "$pid" >nul && (timeout /t 1 /nobreak >nul & goto wait)',
+      // `timeout` refuses the piped stdin this script gets, so ping waits the second instead.
+      'tasklist /FI "PID eq $pid" | find "$pid" >nul && (ping -n 2 127.0.0.1 >nul & goto wait)',
       // Same folder it is installed in now; no wizard, no prompts, no restart of Windows.
       '"${setup.path}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL "/DIR=${File(Platform.resolvedExecutable).parent.path}"',
     ].join('\r\n'));
-    await Process.start('cmd.exe', ['/c', script.path], mode: ProcessStartMode.detached);
+    // Normal mode gives cmd a hidden console (CREATE_NO_WINDOW) that tasklist, find and ping
+    // share. Detached mode starts it with none, and each of them then opens its own window.
+    // Windows does not end the script when this process exits.
+    await Process.start('cmd.exe', ['/c', script.path]);
     restarting = true;
     notifyListeners();
     // Let the UI show 「正在重启」 before the files are replaced.

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
@@ -129,6 +130,13 @@ class _WindowButton extends StatefulWidget {
 
 class _WindowButtonState extends State<_WindowButton> {
   bool _hovered = false;
+  bool _pressed = false;
+
+  /// The header's drag area also listens for double clicks, so a plain tap here would
+  /// wait out the double-click timeout before it fired. Claiming the pointer on press
+  /// keeps the drag area out, and the button acts on release like a native one.
+  static final _claim = {EagerGestureRecognizer: GestureRecognizerFactoryWithHandlers<EagerGestureRecognizer>(EagerGestureRecognizer.new, (_) {})};
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -139,13 +147,22 @@ class _WindowButtonState extends State<_WindowButton> {
       child: MouseRegion(
         onEnter: (_) => setState(() => _hovered = true),
         onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onPressed,
-          child: Container(
-            width: 46,
-            color: _hovered ? (widget.hover ?? scheme.muted) : Colors.transparent,
-            alignment: Alignment.center,
-            child: Icon(widget.icon, size: widget.iconSize, color: active ? widget.hoverForeground : scheme.mutedForeground),
+        child: RawGestureDetector(
+          gestures: _claim,
+          child: Listener(
+            onPointerDown: (event) => _pressed = event.buttons == kPrimaryButton,
+            onPointerCancel: (_) => _pressed = false,
+            onPointerUp: (event) {
+              final released = _pressed && (context.size?.contains(event.localPosition) ?? false);
+              _pressed = false;
+              if (released) widget.onPressed();
+            },
+            child: Container(
+              width: 46,
+              color: _hovered ? (widget.hover ?? scheme.muted) : Colors.transparent,
+              alignment: Alignment.center,
+              child: Icon(widget.icon, size: widget.iconSize, color: active ? widget.hoverForeground : scheme.mutedForeground),
+            ),
           ),
         ),
       ),
