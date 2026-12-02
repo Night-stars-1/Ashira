@@ -42,7 +42,13 @@ fn open(cwd: PathBuf, size: PtySize) -> Result<(Shell, mpsc::Receiver<Vec<u8>>),
     let command = |shell: &std::ffi::OsStr| {
         let mut command = CommandBuilder::new(shell);
         command.cwd(&cwd);
+        // The page and the App draw ANSI and 24-bit color. The server itself may have been
+        // started from a host that disables color (NO_COLOR, an IDE's TERM_PROGRAM);
+        // the shell it opens here must not inherit that.
         command.env("TERM", "xterm-256color");
+        command.env("COLORTERM", "truecolor");
+        command.env_remove("NO_COLOR");
+        command.env_remove("TERM_PROGRAM");
         #[cfg(windows)]
         command.arg("-NoLogo");
         command

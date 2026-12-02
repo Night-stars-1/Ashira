@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EditorState, Prec, type Extension } from '@codemirror/state'
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
@@ -10,6 +10,7 @@ import FileTree from '@/components/FileTree.vue'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { api } from '@/lib/api'
+import { isDark } from '@/lib/display'
 
 const props = defineProps<{ sessionId: string; path: string }>()
 const emit = defineEmits<{ close: []; open: [path: string]; files: [] }>()
@@ -29,6 +30,9 @@ const notice = computed(() => error.value || (kind.value === 'binary'
   ? '此文件不是文本，无法预览。'
   : loading.value && kind.value === null ? '正在加载文件…' : ''))
 let request = 0
+// Swapped in place when 设置 → 外观 changes, so open edits survive.
+const theme = new Compartment()
+const themeFor = (dark: boolean) => dark ? oneDark : []
 
 async function language(path: string): Promise<Extension> {
   const ext = path.split(/[/\\]/).pop()?.split('.').pop()?.toLowerCase() ?? ''
@@ -52,7 +56,6 @@ function clearView() {
 function mount(text: string, syntax: Extension, editable: boolean) {
   clearView()
   if (!host.value) return
-  const dark = document.documentElement.classList.contains('dark')
   view.value = new EditorView({
     parent: host.value,
     state: EditorState.create({
@@ -69,7 +72,7 @@ function mount(text: string, syntax: Extension, editable: boolean) {
           },
           '&.cm-focused': { outline: 'none' },
         }),
-        dark ? oneDark : [],
+        theme.of(themeFor(isDark.value)),
         editable ? [
           Prec.highest(keymap.of([{ key: 'Mod-s', run: () => { void save(); return true } }])),
           EditorView.updateListener.of((update) => {
@@ -175,6 +178,7 @@ function showFiles() {
 
 onMounted(() => { void load() })
 watch([() => props.sessionId, () => props.path], () => { void load() })
+watch(isDark, (dark) => view.value?.dispatch({ effects: theme.reconfigure(themeFor(dark)) }))
 onBeforeUnmount(() => {
   request++
   clearView()

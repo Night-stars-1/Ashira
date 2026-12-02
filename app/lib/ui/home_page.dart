@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../state/ashira_state.dart';
 import '../state/display_prefs.dart';
@@ -272,7 +273,9 @@ class _HomePageState extends State<HomePage> {
           ],
         ]);
         final chat = Column(children: [
-          header,
+          // Showing the terminal, its header goes dark with it: the terminal is dark in both
+          // themes, so the whole column (and the phone's status bar above it) is one tone.
+          if (terminal) Theme(data: SessionTerminal.darkTheme, child: Material(color: SessionTerminal.background, child: header)) else header,
           Expanded(
             child: IndexedStack(
               index: terminal ? 1 : 0,
@@ -296,38 +299,45 @@ class _HomePageState extends State<HomePage> {
               ),
               child: child,
             );
-        return Scaffold(
-          key: _scaffold,
-          drawer: wide ? null : Drawer(child: _sessions()),
-          endDrawer: wide || files == null ? null : Drawer(child: files),
-          body: SafeArea(
-            bottom: false,
-            child: wide
-                ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    ClipRect(
-                      child: AnimatedAlign(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.centerRight,
-                        widthFactor: _sessionsOpen ? 1 : 0,
-                        child: side(_sessions(collapsible: true), left: true),
-                      ),
-                    ),
-                    Expanded(child: chat),
-                    // Slides open and shut instead of popping; the panel keeps its width
-                    // while the clip grows, so its contents do not reflow mid-animation.
-                    if (desktopFiles != null)
+        // The status bar over the terminal: its color behind the clock, light icons on it.
+        final dark = terminal && !wide;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: (dark || Theme.of(context).brightness == Brightness.dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+              .copyWith(statusBarColor: Colors.transparent),
+          child: Scaffold(
+            key: _scaffold,
+            backgroundColor: dark ? SessionTerminal.background : null,
+            drawer: wide ? null : Drawer(child: _sessions()),
+            endDrawer: wide || files == null ? null : Drawer(child: files),
+            body: SafeArea(
+              bottom: false,
+              child: wide
+                  ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                       ClipRect(
                         child: AnimatedAlign(
                           duration: const Duration(milliseconds: 200),
                           curve: Curves.easeOutCubic,
-                          alignment: Alignment.centerLeft,
-                          widthFactor: filesShown ? 1 : 0,
-                          child: side(desktopFiles, left: false),
+                          alignment: Alignment.centerRight,
+                          widthFactor: _sessionsOpen ? 1 : 0,
+                          child: side(_sessions(collapsible: true), left: true),
                         ),
                       ),
-                  ])
-                : chat,
+                      Expanded(child: chat),
+                      // Slides open and shut instead of popping; the panel keeps its width
+                      // while the clip grows, so its contents do not reflow mid-animation.
+                      if (desktopFiles != null)
+                        ClipRect(
+                          child: AnimatedAlign(
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            alignment: Alignment.centerLeft,
+                            widthFactor: filesShown ? 1 : 0,
+                            child: side(desktopFiles, left: false),
+                          ),
+                        ),
+                    ])
+                  : chat,
+            ),
           ),
         );
       },

@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart' show ChangeNotifier, ThemeMode;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The 逐回复明细 table's order: a column key and whether it runs ascending.
@@ -16,6 +16,10 @@ class DisplayPrefs extends ChangeNotifier {
   static const _wrapTerminalKey = 'ashira.wrapTerminal';
   static const _sessionsKey = 'ashira.sessionsOpen';
   static const _replySortKey = 'ashira.replySort';
+  static const _themeModeKey = 'ashira.themeMode';
+
+  /// Light, dark, or following the device; the terminal stays dark regardless.
+  ThemeMode themeMode = ThemeMode.system;
 
   /// Long lines in tool output wrap; off keeps them whole and scrolls sideways.
   bool wrapToolOutput = true;
@@ -40,7 +44,18 @@ class DisplayPrefs extends ChangeNotifier {
     wrapTerminal = prefs.getBool(_wrapTerminalKey) ?? true;
     sessionsOpen = prefs.getBool(_sessionsKey) ?? true;
     replySort = _parseSort(prefs.getString(_replySortKey));
+    themeMode = switch (prefs.getString(_themeModeKey)) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
     notifyListeners();
+  }
+
+  Future<void> setThemeMode(ThemeMode value) async {
+    themeMode = value;
+    notifyListeners();
+    await (await SharedPreferences.getInstance()).setString(_themeModeKey, value.name);
   }
 
   Future<void> setWrapTerminal(bool value) async {

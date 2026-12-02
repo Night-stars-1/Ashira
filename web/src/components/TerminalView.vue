@@ -31,7 +31,8 @@ const label = (index: number) => `终端 ${index + 1}`
 </script>
 
 <template>
-  <section aria-label="终端" class="flex min-h-0 min-w-0 flex-1 flex-col bg-[#101012]">
+  <!-- `dark` scopes the dark tokens here: the terminal stays dark in every display mode. -->
+  <section aria-label="终端" class="dark flex min-h-0 min-w-0 flex-1 flex-col bg-[#101012] [color-scheme:dark]">
     <div role="tablist" aria-label="终端" class="flex h-9 shrink-0 items-stretch overflow-x-auto border-b [scrollbar-width:none]">
       <div
         v-for="(tab, index) in tabs"

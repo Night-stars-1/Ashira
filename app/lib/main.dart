@@ -66,17 +66,24 @@ class _AshiraAppState extends State<AshiraApp> {
   @override
   Widget build(BuildContext context) {
     final state = _state;
-    return MaterialApp(
-      title: 'Ashira',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      builder: (_, child) => WindowResizeEdges(child: child!),
-      home: _loading
-          ? const Scaffold(body: Column(children: [WindowBar(), Expanded(child: Center(child: CircularProgressIndicator()))]))
-          : state == null
-              ? ConnectPage(initial: _saved, message: _message, onConnected: (settings) => setState(() => _attach(settings)))
-              : HomePage(key: ObjectKey(state), state: state, onDisconnect: _disconnect),
+    return ListenableBuilder(
+      listenable: displayPrefs,
+      builder: (context, _) => MaterialApp(
+        title: 'Ashira',
+        debugShowCheckedModeBanner: false,
+        theme: _lightTheme,
+        darkTheme: _darkTheme,
+        themeMode: displayPrefs.themeMode,
+        builder: (_, child) => WindowResizeEdges(child: child!),
+        home: _loading
+            ? const Scaffold(body: Column(children: [WindowBar(), Expanded(child: Center(child: CircularProgressIndicator()))]))
+            : state == null
+                ? ConnectPage(initial: _saved, message: _message, onConnected: (settings) => setState(() => _attach(settings)))
+                : HomePage(key: ObjectKey(state), state: state, onDisconnect: _disconnect),
+      ),
     );
   }
 }
+
+final _lightTheme = buildTheme(Brightness.light);
+final _darkTheme = buildTheme(Brightness.dark);

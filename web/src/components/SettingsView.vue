@@ -15,7 +15,7 @@ import ShellSettings from '@/components/ShellSettings.vue'
 import ApprovalSettingsRows from '@/components/ApprovalSettings.vue'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Switch } from '@/components/ui/switch'
-import { foldToolOutput, wrapTerminal, wrapToolOutput } from '@/lib/display'
+import { foldToolOutput, themeMode, wrapTerminal, wrapToolOutput } from '@/lib/display'
 import { api, type ApprovalSettings, type Archive, type McpForm, type McpServer, type MemoryEntry, type UpdateProgress } from '@/lib/api'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -35,6 +35,11 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'archive', label: '归档' },
   { id: 'connection', label: '连接' },
   { id: 'about', label: '关于' },
+]
+const themeModes: { id: typeof themeMode.value; label: string }[] = [
+  { id: 'light', label: '白天' },
+  { id: 'dark', label: '夜晚' },
+  { id: 'system', label: '跟随系统' },
 ]
 /** Where the sliding highlight sits: the chosen row's offset and height within the nav. */
 const nav = ref<HTMLElement | null>(null)
@@ -259,6 +264,18 @@ watch(open, (value) => { if (value) void load() })
             <ConnectionForm v-else-if="tab === 'connection'" />
             <!-- Chrome-style groups: a heading over a filled card. -->
             <template v-else-if="tab === 'display'">
+              <h3 class="px-1 text-xs font-medium text-muted-foreground">外观</h3>
+              <div class="mb-3 divide-y divide-border/60 rounded-xl bg-muted/60">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5">
+                  <span class="min-w-40 flex-1">
+                    <span class="block text-sm">显示模式</span>
+                    <span class="block text-xs text-muted-foreground">跟随系统时随设备的深浅色自动切换</span>
+                  </span>
+                  <div class="flex flex-wrap gap-1" role="group" aria-label="显示模式">
+                    <Button v-for="item in themeModes" :key="item.id" type="button" size="sm" class="h-7 px-2 text-xs" :class="themeMode === item.id && 'bg-background shadow-xs hover:bg-background dark:bg-secondary dark:shadow-none dark:hover:bg-secondary/80'" :variant="themeMode === item.id ? 'secondary' : 'ghost'" :aria-pressed="themeMode === item.id" @click="themeMode = item.id">{{ item.label }}</Button>
+                  </div>
+                </div>
+              </div>
               <h3 class="px-1 text-xs font-medium text-muted-foreground">审批</h3>
               <div class="mb-3 divide-y divide-border/60 rounded-xl bg-muted/60">
                 <ApprovalSettingsRows :active="open && tab === 'display'" @saved="(value) => emit('approval', value)" />

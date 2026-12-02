@@ -53,6 +53,14 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+        // The terminal's selection: Android's own floating text toolbar (see [SelectionMenu]).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.ashira/selection").also { channel ->
+            val menu = SelectionMenu(this, channel)
+            channel.setMethodCallHandler { call, result ->
+                @Suppress("UNCHECKED_CAST")
+                result.success(menu.handle(call.method, call.arguments as? Map<String, Any?>))
+            }
+        }
         // In-app update: hands a downloaded APK to the system installer.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.ashira/update").setMethodCallHandler { call, result ->
             when (call.method) {

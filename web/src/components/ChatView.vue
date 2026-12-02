@@ -276,7 +276,8 @@ function removeText(index: number) {
 
 <template>
   <TabsRoot as="section" class="flex min-w-0 flex-1 flex-col" :model-value="view" activation-mode="manual" :unmount-on-hide="false" @update:model-value="selectView">
-    <header class="flex h-12 shrink-0 items-center gap-1 border-b px-2 sm:gap-2 sm:px-6">
+    <!-- The terminal is dark in every theme; showing it, the header above goes dark too so the column is one tone. -->
+    <header class="flex h-12 shrink-0 items-center gap-1 border-b px-2 sm:gap-2 sm:px-6" :class="view === 'terminal' && 'dark bg-[#101012] text-foreground [color-scheme:dark]'">
       <Button type="button" size="icon-sm" variant="ghost" class="size-9 shrink-0 lg:hidden" aria-label="打开会话列表" aria-haspopup="dialog" @click="emit('openSessions')">
         <Menu aria-hidden="true" />
       </Button>

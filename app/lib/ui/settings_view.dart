@@ -349,6 +349,23 @@ class _SettingsState extends State<_Settings> {
             ])),
         ],
       'display' => [
+          sectionTitle('外观'),
+          ListenableBuilder(
+            listenable: displayPrefs,
+            builder: (context, _) => SettingsCard(children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('显示模式', style: TextStyle(fontSize: 14)),
+                const SizedBox(height: 2),
+                Text('跟随系统时随设备的深浅色自动切换', style: small),
+                const SizedBox(height: 8),
+                Wrap(spacing: 4, runSpacing: 4, children: [
+                  for (final (mode, label) in const [(ThemeMode.light, '白天'), (ThemeMode.dark, '夜晚'), (ThemeMode.system, '跟随系统')])
+                    Pill(label: label, selected: displayPrefs.themeMode == mode, onTap: () => displayPrefs.setThemeMode(mode)),
+                ]),
+              ]),
+            ]),
+          ),
+          const SizedBox(height: 16),
           sectionTitle('审批'),
           ApprovalSettingsCard(state: widget.state),
           const SizedBox(height: 16),
